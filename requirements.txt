@@ -1,0 +1,8 @@
+PySide6
+sounddevice
+numpy
+requests
+vosk
+edge-tts
+# Offline voice (Indic Tiny TTS) is installed separately - see README.
+# faster-whisper is optional and is NOT needed (the FFmpeg Whisper method is used).

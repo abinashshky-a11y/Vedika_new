@@ -1,0 +1,16 @@
+# PRIVATE - never upload these
+vedika_privacy.json
+vedika_chat_history.json
+vedika_memory.json
+*.wav
+*.log
+
+# Big model files (download them separately)
+models/
+*.bin
+*.onnx
+
+# Python
+__pycache__/
+*.pyc
+.venv/
