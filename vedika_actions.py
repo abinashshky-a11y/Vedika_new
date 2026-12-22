@@ -52,6 +52,18 @@ WEBSITES = {
     "telegram": "https://web.telegram.org",
     "reddit": "https://www.reddit.com",
     "pinterest": "https://www.pinterest.com",
+    # How Whisper often writes these words
+    "cloud": "https://claude.ai",
+    "claud": "https://claude.ai",
+    "clawed": "https://claude.ai",
+    "clod": "https://claude.ai",
+    "chat gpt": "https://chatgpt.com",
+    "insta": "https://www.instagram.com",
+    "face book": "https://www.facebook.com",
+    "you tube": "https://www.youtube.com",
+    "g mail": "https://mail.google.com",
+    "whats app": "https://web.whatsapp.com",
+    "what's app": "https://web.whatsapp.com",
 }
 
 # ---------------------------------------------------------------------------
@@ -182,6 +194,13 @@ def _clean(text):
     return t
 
 
+def _tidy(words):
+    """Remove little filler words around a name: 'a cloud now' -> 'cloud'."""
+    words = re.sub(r"^(?:(?:a|an|up|my|the|app|application)\s+)+", "", words)
+    words = re.sub(r"(?:\s+(?:now|again|for me|right now|quickly|there|here))+$", "", words)
+    return words.strip()
+
+
 def _find(table, words):
     """Find the best matching name in a table (longest name first)."""
     for key in sorted(table, key=len, reverse=True):
@@ -205,10 +224,21 @@ def parse_command(text):
         q = m.group(1).strip()
         return ("search", q, "Searching Google for " + q + ".")
 
-    m = re.match(r"^play\s+(.+?)(?:\s+on youtube)?$", t)
+    m = re.match(r"^play\s+(.+?)(\s+on youtube)?$", t)
     if m and "pause" not in t:
         q = m.group(1).strip()
-        if q not in ("music", "song", "it", "the music", "the song"):
+        said_youtube = bool(m.group(2))
+        first = q.split()[0] if q.split() else ""
+        chatter = (
+            "that", "this", "it", "you", "i", "me", "my", "we", "the", "a",
+            "an", "what", "how", "can", "so", "and", "if", "is", "are", "do",
+            "your", "there", "here"
+        )
+        plain_ok = len(q.split()) <= 5 and first not in chatter
+
+        if q not in ("music", "song", "it", "the music", "the song") and (
+            said_youtube or plain_ok
+        ):
             return ("youtube", q, "Playing " + q + " on YouTube.")
 
     # ---- volume ----------------------------------------------------------
@@ -249,11 +279,20 @@ def parse_command(text):
         if _find(WEBSITES, rest) or _find(APPS, rest):
             t = "open " + rest
 
+    # ---- "so you can open, open Instagram" / "opening my app cloud" ------
+    if re.search(r"\b(open|opening|launch)\b", t) and not re.match(
+        r"^(open|launch|start|go to|run)\b", t
+    ) and len(t.split()) <= 12:
+        tail = re.split(r"\b(?:open|opening|launch)\b", t)[-1].strip()
+        tail = _tidy(tail)
+        if tail and (_find(WEBSITES, tail) or _find(APPS, tail)):
+            t = "open " + tail
+
     # ---- open ------------------------------------------------------------
     m = re.match(r"^(open|launch|start|go to|run)\s+(?:the\s+|my\s+)?(.+)$", t)
     if m:
         verb = m.group(1)
-        what = m.group(2).strip()
+        what = _tidy(m.group(2).strip())
         plain = re.sub(r"\b(app|website|site|application|folder|program)$", "", what).strip()
 
         folder_key = plain if plain in FOLDERS else (plain + "s" if plain + "s" in FOLDERS else None)

@@ -107,6 +107,9 @@ SESSION_TIMEOUT_SECONDS = 30
 _FW_MODELS = {}
 _FW_LOCK = threading.Lock()
 
+# Hide a harmless Windows warning from the model downloader.
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+
 def _import_faster_whisper():
     import types
 
@@ -156,12 +159,22 @@ def get_fw_model(name):
         if name not in _FW_MODELS:
             print("VEDIKA: Loading faster-whisper model", name, "...",
                   flush=True)
-            _FW_MODELS[name] = _faster_whisper.WhisperModel(
-                name,
-                device="cpu",
-                compute_type="int8",
-                cpu_threads=4
-            )
+            try:
+                # Models are already on this PC: do not go online.
+                _FW_MODELS[name] = _faster_whisper.WhisperModel(
+                    name,
+                    device="cpu",
+                    compute_type="int8",
+                    cpu_threads=4,
+                    local_files_only=True
+                )
+            except Exception:
+                _FW_MODELS[name] = _faster_whisper.WhisperModel(
+                    name,
+                    device="cpu",
+                    compute_type="int8",
+                    cpu_threads=4
+                )
         return _FW_MODELS[name]
 
 
@@ -334,7 +347,7 @@ class AIWorker(QThread):
         super().__init__()
         self.messages = messages
 
-    def shorten(self, answer, max_sentences=2, max_chars=170):
+    def shorten(self, answer, max_sentences=2, max_chars=140):
 
         import re
 
@@ -347,7 +360,10 @@ class AIWorker(QThread):
             last_stop = max(
                 cut.rfind("."), cut.rfind("!"), cut.rfind("?")
             )
-            short = cut[:last_stop + 1] if last_stop > 60 else cut
+            if last_stop > 60:
+                short = cut[:last_stop + 1]
+            else:
+                short = cut.rsplit(" ", 1)[0].rstrip(",;:-") + "."
 
         return short.strip()
 
