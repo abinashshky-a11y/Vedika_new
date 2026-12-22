@@ -252,6 +252,48 @@ def _type_text(text):
         time.sleep(0.005)
 
 
+def _focus_window(name):
+    """Bring the window whose title contains `name` to the front."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+
+    found = []
+    enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def callback(hwnd, _lparam):
+        if user32.IsWindowVisible(hwnd):
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length:
+                buffer = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buffer, length + 1)
+                title = buffer.value
+                low = title.lower()
+                if name.lower() in low and "vedika" not in low:
+                    found.append(hwnd)
+        return True
+
+    user32.EnumWindows(enum_proc(callback), 0)
+
+    if not found:
+        return False
+
+    hwnd = found[0]
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)          # restore a minimized window
+    user32.keybd_event(0x12, 0, 0, 0)       # tap Alt so Windows allows the switch
+    user32.keybd_event(0x12, 0, 2, 0)
+    user32.SetForegroundWindow(hwnd)
+    return True
+
+
 def _press_many(key, times):
     import time
     for _ in range(times):
@@ -391,6 +433,14 @@ def parse_command(text):
         kind = SHORTCUT_CONFIRM.get(key_words, "shortcut")
         return (kind, keys, say)
 
+    # ---- switch to a window: "switch to WhatsApp" -------------------------
+    m = re.match(r"^(?:switch to|focus on|focus|activate)\s+(.+)$", t)
+    if m:
+        target = re.sub(r"\b(the|my|app|window|screen|tab)\b", " ", m.group(1))
+        target = " ".join(target.split())
+        if target:
+            return ("focus", target, "Switching to " + target + ".")
+
     # ---- volume ----------------------------------------------------------
     m = re.search(r"\bvolume\b.*?\b(\d{1,3})\b", t) or re.search(
         r"\bset (?:the )?volume (?:to )?(\d{1,3})\b", t)
@@ -486,8 +536,9 @@ def _question_for(kind, value):
     if kind == "close_window":
         return "Close the current window? Say yes or no."
     if kind == "type":
-        shown = value if len(value) <= 60 else value[:57] + "..."
-        return "Shall I type: " + shown + "? Say yes or no."
+        shown = value.rstrip("?.!, ")
+        shown = shown if len(shown) <= 60 else shown[:57] + "..."
+        return "Shall I type " + chr(34) + shown + chr(34) + "? Say yes or no."
     return "Are you sure? Say yes or no."
 
 
@@ -552,6 +603,9 @@ def _execute(kind, value, reply):
                 "https://www.youtube.com/results?search_query=" + quote_plus(value))
         elif kind == "volume":
             _set_volume(value)
+        elif kind == "focus":
+            if not _focus_window(value):
+                return "I could not find a window called " + value + "."
         elif kind == "type":
             _type_text(value)
         elif kind in ("shortcut", "close_window"):
