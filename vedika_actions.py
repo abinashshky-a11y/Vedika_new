@@ -194,6 +194,17 @@ def _clean(text):
     return t
 
 
+def _site_name(key):
+    """Nice name to say out loud: 'cloud' -> 'Claude', 'you tube' -> 'YouTube'."""
+    host = WEBSITES[key].split("//")[-1].split("/")[0]
+    host = host.replace("www.", "").replace("mail.", "").replace("web.", "")
+    name = host.split(".")[0]
+    names = {"youtube": "YouTube", "claude": "Claude", "chatgpt": "ChatGPT",
+             "github": "GitHub", "linkedin": "LinkedIn", "whatsapp": "WhatsApp",
+             "google": "Gmail" if key in ("gmail", "g mail") else "Google"}
+    return names.get(name, name.capitalize())
+
+
 def _tidy(words):
     """Remove little filler words around a name: 'a cloud now' -> 'cloud'."""
     words = re.sub(r"^(?:(?:a|an|up|my|the|app|application)\s+)+", "", words)
@@ -308,7 +319,7 @@ def parse_command(text):
             if app and (not site or len(app) >= len(site)):
                 return ("app", app, "Opening " + app + ".")
             if site:
-                return ("website", site, "Opening " + site + ".")
+                return ("website", site, "Opening " + _site_name(site) + ".")
 
         # Only say "I don't know" when the person clearly said "open ...".
         # For "start the engine..." etc. let the normal AI answer instead.
