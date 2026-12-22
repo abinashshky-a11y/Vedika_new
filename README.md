@@ -45,4 +45,4 @@ stay on the PC only. They are listed in `.gitignore`.
 
 ## Known limits
 - 8 GB RAM PC: the AI is small, so it can be wrong about facts. Online lookup helps.
-- This Windows PC blocks `faster-whisper` (Application Control), so the FFmpeg Whisper method is used.
+- Hearing uses faster-whisper when it is installed and allowed by Windows; if not, it falls back to the FFmpeg Whisper method.
