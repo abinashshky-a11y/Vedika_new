@@ -203,8 +203,30 @@ def _press(*keys):
         user32.keybd_event(code, 0, 2, 0)
 
 
+def _foreground_title():
+    """Title of the window that currently has the keyboard."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return ""
+    length = user32.GetWindowTextLengthW(hwnd)
+    buffer = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, buffer, length + 1)
+    return buffer.value
+
+
 def _type_text(text):
-    """Type text into whatever window is active (works for any language)."""
+    """
+    Type text into whatever window is active (works for any language).
+    Returns (window title, events accepted by Windows, events tried).
+    """
     import ctypes
     import time
     from ctypes import wintypes
@@ -232,12 +254,23 @@ def _type_text(text):
     class INPUT(ctypes.Structure):
         _fields_ = [("type", wintypes.DWORD), ("u", _UNION)]
 
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
+    counts = {"ok": 0, "tried": 0, "error": 0}
+
     def send(code, flags):
         item = INPUT(type=1)
         item.u.ki = KEYBDINPUT(0, code, flags, 0, 0)
-        ctypes.windll.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(item))
+        counts["tried"] += 1
+        accepted = user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+        if accepted:
+            counts["ok"] += 1
+        else:
+            counts["error"] = ctypes.get_last_error()
 
     time.sleep(0.6)   # let the right window be ready
+    title = _foreground_title()
 
     for char in text:
         if char == "\n":
@@ -250,6 +283,11 @@ def _type_text(text):
             send(code, 0x0004)            # key down (unicode)
             send(code, 0x0004 | 0x0002)   # key up
         time.sleep(0.005)
+
+    if counts["error"]:
+        print("VEDIKA: Windows error code while typing:", counts["error"], flush=True)
+
+    return title, counts["ok"], counts["tried"]
 
 
 def _focus_window(name):
@@ -607,7 +645,16 @@ def _execute(kind, value, reply):
             if not _focus_window(value):
                 return "I could not find a window called " + value + "."
         elif kind == "type":
-            _type_text(value)
+            title = _foreground_title()
+            if "vedika" in title.lower():
+                print("VEDIKA: Not typing - the active window is:", repr(title), flush=True)
+                return ("The active window is Vedika itself. Click the window "
+                        "where you want the text, then say type again.")
+            where, ok, tried = _type_text(value)
+            print("VEDIKA: Typed into window", repr(where), "-", ok, "of", tried,
+                  "key events accepted", flush=True)
+            if tried and ok == 0:
+                return "Windows would not let me type in that window."
         elif kind in ("shortcut", "close_window"):
             _press(*value)
             if value == ("lwin", "down"):
