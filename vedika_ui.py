@@ -640,7 +640,22 @@ class WakeListenerWorker(QThread):
         "peace be to you", "thank you for watching"
     )
 
+    def confirm_waiting(self):
+
+        try:
+            from vedika_actions import confirmation_pending
+            return confirmation_pending()
+        except Exception:
+            return False
+
     def is_noise(self, normalized):
+
+        # A short "yes" / "no" is a real answer when Vedika just asked one.
+        if self.confirm_waiting() and normalized in (
+            "yes", "yeah", "yep", "yup", "sure", "ok", "okay",
+            "no", "nope", "nah", "cancel", "stop"
+        ):
+            return False
 
         if normalized in self.NOISE_PHRASES:
             return True
@@ -1120,8 +1135,9 @@ class WakeListenerWorker(QThread):
                 if quiet_blocks >= 3:
                     break
 
-        # Less than about one second of real speech is just noise.
-        if loud_count < 4:
+        # Less than about one second of real speech is just noise
+        # (but a short "yes" or "no" is enough when Vedika asked a question).
+        if loud_count < (1 if self.confirm_waiting() else 4):
             return None
 
         return b"".join(chunks)

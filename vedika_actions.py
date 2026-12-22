@@ -16,6 +16,7 @@ TO ADD A NEW WEBSITE OR APP LATER: add one line to WEBSITES or APPS below.
 import os
 import re
 import sys
+import time
 import subprocess
 import webbrowser
 from urllib.parse import quote_plus
@@ -104,6 +105,15 @@ APPS = {
     "obs": "obs64",
 }
 
+# ---------------------------------------------------------------------------
+# PERMISSIONS - which actions must ask "Say yes or no" first.
+#   automatic : opening things, volume, screenshot, copy/paste...
+#   asks first: the kinds listed below
+# Remove a word from this list if you do not want Vedika to ask for it.
+# ---------------------------------------------------------------------------
+CONFIRM_FOR = {"lock", "type", "close_window"}
+CONFIRM_SECONDS = 30
+
 # Folders: spoken name -> folder inside your user folder
 FOLDERS = {
     "downloads": "Downloads",
@@ -121,7 +131,69 @@ VK = {
     "volume_mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF,
     "media_next": 0xB0, "media_prev": 0xB1, "media_play_pause": 0xB3,
     "lwin": 0x5B, "snapshot": 0x2C, "d": 0x44,
+    "ctrl": 0x11, "alt": 0x12, "shift": 0x10,
+    "enter": 0x0D, "tab": 0x09, "esc": 0x1B, "space": 0x20,
+    "backspace": 0x08, "f4": 0x73, "f5": 0x74, "f11": 0x7A,
+    "left": 0x25, "right": 0x27, "up": 0x26, "down": 0x28,
+    "pgup": 0x21, "pgdn": 0x22, "home": 0x24, "end": 0x23,
+    "plus": 0xBB, "minus": 0xBD,
+    "a": 0x41, "c": 0x43, "f": 0x46, "s": 0x53, "t": 0x54,
+    "v": 0x56, "w": 0x57, "x": 0x58, "y": 0x59, "z": 0x5A,
 }
+
+# Spoken phrase -> (keys pressed together, what Vedika says)
+# Little words (the, this, that, a, it, please...) are ignored before matching.
+SHORTCUTS = {
+    "copy": (("ctrl", "c"), "Copied."),
+    "cut": (("ctrl", "x"), "Cut."),
+    "paste": (("ctrl", "v"), "Pasted."),
+    "select all": (("ctrl", "a"), "Selected all."),
+    "select everything": (("ctrl", "a"), "Selected all."),
+    "undo": (("ctrl", "z"), "Undone."),
+    "redo": (("ctrl", "y"), "Redone."),
+    "save": (("ctrl", "s"), "Saved."),
+    "save file": (("ctrl", "s"), "Saved."),
+    "save document": (("ctrl", "s"), "Saved."),
+    "new tab": (("ctrl", "t"), "New tab."),
+    "open new tab": (("ctrl", "t"), "New tab."),
+    "close tab": (("ctrl", "w"), "Tab closed."),
+    "next tab": (("ctrl", "tab"), "Next tab."),
+    "previous tab": (("ctrl", "shift", "tab"), "Previous tab."),
+    "switch window": (("alt", "tab"), "Switched."),
+    "next window": (("alt", "tab"), "Switched."),
+    "switch app": (("alt", "tab"), "Switched."),
+    "refresh": (("f5",), "Refreshing."),
+    "refresh page": (("f5",), "Refreshing."),
+    "reload": (("f5",), "Refreshing."),
+    "reload page": (("f5",), "Refreshing."),
+    "scroll down": (("pgdn",), "Scrolling down."),
+    "scroll up": (("pgup",), "Scrolling up."),
+    "page down": (("pgdn",), "Page down."),
+    "page up": (("pgup",), "Page up."),
+    "scroll to top": (("ctrl", "home"), "Top."),
+    "scroll to bottom": (("ctrl", "end"), "Bottom."),
+    "go back": (("alt", "left"), "Going back."),
+    "go forward": (("alt", "right"), "Going forward."),
+    "zoom in": (("ctrl", "plus"), "Zooming in."),
+    "zoom out": (("ctrl", "minus"), "Zooming out."),
+    "full screen": (("f11",), "Done."),
+    "maximize": (("lwin", "up"), "Maximized."),
+    "maximise": (("lwin", "up"), "Maximized."),
+    "maximize window": (("lwin", "up"), "Maximized."),
+    "minimize": (("lwin", "down"), "Minimized."),
+    "minimise": (("lwin", "down"), "Minimized."),
+    "minimize window": (("lwin", "down"), "Minimized."),
+    "press enter": (("enter",), "Done."),
+    "hit enter": (("enter",), "Done."),
+    "press enter key": (("enter",), "Done."),
+    "press tab": (("tab",), "Done."),
+    "press escape": (("esc",), "Done."),
+    "press space": (("space",), "Done."),
+    "press backspace": (("backspace",), "Done."),
+    # these ask "yes or no" first (see CONFIRM_FOR)
+    "close window": (("alt", "f4"), "Window closed."),
+}
+SHORTCUT_CONFIRM = {"close window": "close_window"}
 
 
 def _press(*keys):
@@ -133,6 +205,55 @@ def _press(*keys):
         user32.keybd_event(code, 0, 0, 0)
     for code in reversed(codes):
         user32.keybd_event(code, 0, 2, 0)
+
+
+def _type_text(text):
+    """Type text into whatever window is active (works for any language)."""
+    import ctypes
+    import time
+    from ctypes import wintypes
+
+    ULONG_PTR = ctypes.c_size_t
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG),
+                    ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                    ("dwExtraInfo", ULONG_PTR)]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD),
+                    ("wParamH", wintypes.WORD)]
+
+    class _UNION(ctypes.Union):
+        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT),
+                    ("hi", HARDWAREINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", _UNION)]
+
+    def send(code, flags):
+        item = INPUT(type=1)
+        item.u.ki = KEYBDINPUT(0, code, flags, 0, 0)
+        ctypes.windll.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(item))
+
+    time.sleep(0.6)   # let the right window be ready
+
+    for char in text:
+        if char == "\n":
+            _press("enter")
+            continue
+        # characters above 65535 need two 16-bit pieces
+        data = char.encode("utf-16-le")
+        for i in range(0, len(data), 2):
+            code = int.from_bytes(data[i:i + 2], "little")
+            send(code, 0x0004)            # key down (unicode)
+            send(code, 0x0004 | 0x0002)   # key up
+        time.sleep(0.005)
 
 
 def _press_many(key, times):
@@ -253,6 +374,27 @@ def parse_command(text):
         ):
             return ("youtube", q, "Playing " + q + " on YouTube.")
 
+    # ---- type text into the active window ---------------------------------
+    if re.match(r"^(type|dictate)\b", t):
+        raw = re.search(
+            r"\b(?:type|dictate)(?:\s+out)?(?:\s+(?:here|this|in|the following))?[\s,:]+(.+)$",
+            text.strip(), re.I
+        )
+        if raw:
+            content = re.sub(r"[\s,.!?]*(thank you|thanks)[\s.!?]*$", "",
+                             raw.group(1).strip(), flags=re.I).strip()
+            if content:
+                return ("type", content, "Typing.")
+
+    # ---- keyboard shortcuts (whole sentence must match) ------------------
+    little = {"the", "this", "that", "a", "an", "current", "please", "now",
+              "it", "here", "my", "for", "me"}
+    key_words = " ".join(w for w in t.split() if w not in little)
+    if key_words in SHORTCUTS:
+        keys, say = SHORTCUTS[key_words]
+        kind = SHORTCUT_CONFIRM.get(key_words, "shortcut")
+        return (kind, keys, say)
+
     # ---- volume ----------------------------------------------------------
     m = re.search(r"\bvolume\b.*?\b(\d{1,3})\b", t) or re.search(
         r"\bset (?:the )?volume (?:to )?(\d{1,3})\b", t)
@@ -331,11 +473,48 @@ def parse_command(text):
     return None
 
 
+_pending = None   # a question waiting for "yes" or "no"
+
+YES_WORDS = r"(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|confirm|confirmed|proceed|yes do it)"
+NO_WORDS = r"(no|nope|nah|cancel|stop|don't|dont|do not|never mind|nevermind)"
+
+
+def confirmation_pending():
+    """True while Vedika is waiting for the person to say yes or no."""
+    return _pending is not None and time.time() < _pending[3]
+
+
+def _question_for(kind, value):
+    if kind == "lock":
+        return "Do you want me to lock the PC? Say yes or no."
+    if kind == "close_window":
+        return "Close the current window? Say yes or no."
+    if kind == "type":
+        shown = value if len(value) <= 60 else value[:57] + "..."
+        return "Shall I type: " + shown + "? Say yes or no."
+    return "Are you sure? Say yes or no."
+
+
 def run_command(text):
     """
     Try to run a PC command from spoken text.
     Returns the sentence Vedika should say, or None if it was not a command.
+    Dangerous actions first ask "Say yes or no".
     """
+    global _pending
+
+    if confirmation_pending():
+        kind, value, reply, _expires = _pending
+        _pending = None
+        answer = _clean(text)
+
+        if re.fullmatch(YES_WORDS, answer):
+            return _execute(kind, value, reply)
+
+        if re.fullmatch(NO_WORDS, answer):
+            return "Okay, cancelled."
+        # Anything else: forget the old question and treat it as new.
+
     parsed = parse_command(text)
     if parsed is None:
         return None
@@ -344,6 +523,15 @@ def run_command(text):
 
     if kind == "unknown":
         return reply
+
+    if kind in CONFIRM_FOR:
+        _pending = (kind, value, reply, time.time() + CONFIRM_SECONDS)
+        return _question_for(kind, value)
+
+    return _execute(kind, value, reply)
+
+
+def _execute(kind, value, reply):
 
     if not IS_WINDOWS:
         return "PC control only works on Windows."
@@ -368,6 +556,12 @@ def run_command(text):
                 "https://www.youtube.com/results?search_query=" + quote_plus(value))
         elif kind == "volume":
             _set_volume(value)
+        elif kind == "type":
+            _type_text(value)
+        elif kind in ("shortcut", "close_window"):
+            _press(*value)
+            if value == ("lwin", "down"):
+                _press(*value)      # first press only un-maximizes
         elif kind == "key":
             name, times = value
             if name == "screenshot":

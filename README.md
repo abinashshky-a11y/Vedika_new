@@ -12,6 +12,10 @@ Say **"Hey Vedika"** (or **"Hey Jarvis"**, **"Hey Computer"**, or clap twice) an
 - Looks up current facts on the internet (who is the PM, weather, news).
 - Answers date and time from the PC clock.
 - Controls the PC: open websites, programs and folders, volume, screenshot, lock, music keys.
+- Types for you ("type hello world") and presses keyboard shortcuts (copy, paste, undo, save,
+  new tab, close tab, switch window, scroll, refresh, zoom, enter...).
+- Asks "Say yes or no" before risky actions (lock the PC, close a window, typing text).
+  Change the list `CONFIRM_FOR` at the top of `vedika_actions.py` to adjust this.
 - Goes back to sleep after 30 quiet seconds, or when you say "Goodbye Vedika".
 
 ## Files
@@ -35,8 +39,7 @@ stay on the PC only. They are listed in `.gitignore`.
 
 ## Roadmap (next)
 1. Memory ("remember that my mother's birthday is 5 May")
-2. Ask before sensitive actions (for example locking the PC)
-3. Reminders
+2. Reminders
 4. Start automatically with Windows
 5. Optional: Google speech recognition for commands (online)
 
