@@ -6,10 +6,6 @@ file are allowed - Vedika cannot do anything that is not written here.
 
 Needs no extra installs (uses only what Python and Windows already have).
 
-The idea of a fixed list of app and website names was inspired by the
-ULTRON project (Mark 56) by FatihMakes, which is licensed CC BY-NC 4.0.
-No ULTRON code is copied here; this file is written separately for Vedika.
-
 TO ADD A NEW WEBSITE OR APP LATER: add one line to WEBSITES or APPS below.
 """
 
