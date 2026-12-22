@@ -43,3 +43,9 @@ stay on the PC only. They are listed in `.gitignore`.
 ## Known limits
 - 8 GB RAM PC: the AI is small, so it can be wrong about facts. Online lookup helps.
 - This Windows PC blocks `faster-whisper` (Application Control), so the FFmpeg Whisper method is used.
+
+## Credits and licence notes
+- Some ideas (a fixed list of safe PC commands, a simple memory design) were inspired by the
+  ULTRON project (Mark 56) by FatihMakes, licensed CC BY-NC 4.0 (attribution, non-commercial).
+  No ULTRON code is copied into this repository.
+- Vedika is a personal, non-commercial project.
